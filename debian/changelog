@@ -1,6 +1,9 @@
 pohoda-realpad (0.2.6) UNRELEASED; urgency=medium
 
   * app json definition fix
+  * Retry reading bank movements from a stalled mServer and report an error
+    instead of crashing with exit code 255
+  * Exit with non-zero code when the connection to Realpad fails
 
  -- vitex <info@vitexsoftware.cz>  Tue, 11 Aug 2026 17:33:47 +0200
 

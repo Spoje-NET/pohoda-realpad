@@ -65,8 +65,34 @@ try {
     $exitcode = 1;
 }
 
+$bankListResult = null;
+
 if ($isOnline) {
-    $bankListResult = $banker->getBankList("BV.ParSym IS NOT NULL AND BV.ParSym <> ''");
+    // Reading is safe to repeat: mServer may be stalled only for a while
+    $retryDelay = (int) Shared::cfg('POHODA_RETRY_DELAY', 60);
+
+    for ($attempt = 1; $attempt <= 3; ++$attempt) {
+        try {
+            $bankListResult = $banker->getBankList("BV.ParSym IS NOT NULL AND BV.ParSym <> ''");
+
+            break;
+        } catch (\mServer\HttpException $e) {
+            $banker->addStatusMessage(sprintf(_('Reading bank movements failed (attempt %d of 3): %s'), $attempt, $e->getMessage()), 'warning');
+
+            if ($attempt < 3) {
+                sleep($retryDelay);
+            } else {
+                $report['status'] = 'error';
+                $report['message'] = sprintf(_('Connection error: %s'), $e->getMessage());
+                $report['artifacts']['pohoda_endpoint'] = [$banker->curlInfo['url'] ?? 'unknown'];
+                $report['metrics']['http_response_code'] = $banker->lastResponseCode ?: 0;
+                $exitcode = 1;
+            }
+        }
+    }
+}
+
+if ($isOnline && $exitcode === 0) {
     $report['metrics']['pohoda_records_found'] = \is_array($bankListResult) ? \count($bankListResult) : 0;
 
     $outxml = tempnam(sys_get_temp_dir(), 'Bankovni_doklady_').'.xml';
@@ -109,6 +135,7 @@ if ($isOnline) {
             $banker->addStatusMessage(sprintf(_('Curl error: %s'), $curlError), 'error');
             $report['status'] = 'error';
             $report['message'] = sprintf(_('Curl error: %s'), $curlError);
+            $exitcode = 1;
         } else {
             switch ($httpCode) {
                 case 201:
@@ -162,7 +189,7 @@ if ($isOnline) {
         // Clean up the temporary file
         unlink($outxml);
     }
-} else {
+} elseif (!$isOnline) {
     $report['status'] = 'error';
     $report['message'] = $banker->lastResponseMessage ?: _('Pohoda connection failed');
     $report['artifacts']['pohoda_endpoint'] = [$banker->curlInfo['url'] ?? 'unknown'];
