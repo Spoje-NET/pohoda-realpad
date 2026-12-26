@@ -26,7 +26,7 @@ node() {
 
 def branches = [:]
 distributions.each { distro ->
-    branches[distro] = {
+    def body = {
         def distroName = distro
         println  "Dist:" + distroName
 
@@ -57,7 +57,7 @@ distributions.each { distro ->
                     buildImage.inside('--init') {
                         sh 'dch -b -v ' + buildVer  + ' "' + env.BUILD_TAG  + '"'
                         sh 'sudo apt-get update --allow-releaseinfo-change'
-                        sh 'sudo chown -R jenkins:jenkins . ..'
+                        sh 'sudo chown -R jenkins:jenkins . .. || true' // NFS root_squash on some nodes
                         sh 'sudo rm -rf debian/$(dpkg-parsechangelog --show-field Source)/ debian/.debhelper/ debian/tmp/'
                         sh 'debuild-pbuilder -r"sudo -E" -i -us -uc -b'
                         sh 'mkdir -p $WORKSPACE/dist/debian/ ; rm -rf $WORKSPACE/dist/debian/* ; for deb in $(cat debian/files | awk \'{print $1}\'); do mv "../$deb" $WORKSPACE/dist/debian/; done'
@@ -110,6 +110,11 @@ distributions.each { distro ->
             }
         }
     }
+    // Forky is still built and tested, but must not block the release while
+    // php-vitexsoftware-pohoda-connector is missing in the forky repository.
+    branches[distro] = distro == 'debian:forky' ? {
+        catchError(buildResult: 'SUCCESS', stageResult: 'FAILURE') { body() }
+    } : body
 }
 parallel branches
 
