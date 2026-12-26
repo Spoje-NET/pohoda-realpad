@@ -1,6 +1,6 @@
 #!groovy
 
-String[] distributions = ['debian:bookworm', 'debian:trixie', 'ubuntu:jammy', 'ubuntu:noble', 'ubuntu:resolute']
+String[] distributions = ['debian:bookworm', 'debian:trixie', 'debian:forky', 'ubuntu:jammy', 'ubuntu:noble', 'ubuntu:resolute']
 
 String vendor = 'vitexsoftware'
 String imagePrefix = 'multiflexi-'
@@ -37,6 +37,9 @@ distributions.each { distro ->
         def buildVer = ''
 
         node {
+            // Nodes share /var/lib/jenkins over NFS: every distro needs its own directory,
+            // including the parent one where debuild writes its output.
+            ws("workspace/${env.JOB_NAME}-dist/${distroCode}/src") {
             ansiColor('xterm') {
                 stage('Checkout ' + distroName) {
                     sh 'sudo chown -R jenkins:jenkins . || true'
@@ -103,6 +106,7 @@ distributions.each { distro ->
                         '''
                     }
                 }
+            }
             }
         }
     }
